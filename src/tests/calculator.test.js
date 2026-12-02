@@ -1,4 +1,6 @@
 const { calculate } = require('../calculator');
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
 
 describe('addition', () => {
   test('2 + 3 = 5', () => expect(calculate('addition', 2, 3)).toBe(5));
@@ -40,7 +42,93 @@ describe('division', () => {
   });
 });
 
+describe('modulo', () => {
+  test('resto da divisão', () => expect(calculate('modulo', 10, 3)).toBe(1));
+  test('divisão exata', () => expect(calculate('modulo', 10, 5)).toBe(0));
+  test('número negativo', () => expect(calculate('modulo', -10, 3)).toBe(-1));
+  test('decimais', () => expect(calculate('modulo', 5.5, 2)).toBe(1.5));
+  test('símbolo %', () => expect(calculate('%', 10, 3)).toBe(1));
+  test.each([0, -0])('módulo por %s lança erro', (divisor) => {
+    expect(() => calculate('modulo', 5, divisor)).toThrow('Módulo por zero');
+  });
+});
+
+describe('exponentiation', () => {
+  test('2 elevado a 3', () => expect(calculate('exponentiation', 2, 3)).toBe(8));
+  test('expoente zero', () => expect(calculate('exponentiation', 5, 0)).toBe(1));
+  test('expoente negativo', () => expect(calculate('exponentiation', 2, -2)).toBe(0.25));
+  test('expoente fracionário', () => expect(calculate('exponentiation', 9, 0.5)).toBe(3));
+  test('base negativa', () => expect(calculate('exponentiation', -2, 3)).toBe(-8));
+  test.each(['**', '^'])('símbolo %s', (operation) => {
+    expect(calculate(operation, 2, 3)).toBe(8);
+  });
+  test.each([[0, -1], [10, 1000], [-4, 0.5]])('resultado inválido para %s elevado a %s', (a, b) => {
+    expect(() => calculate('exponentiation', a, b)).toThrow('número real finito');
+  });
+});
+
+describe('squareRoot', () => {
+  test('raiz de quadrado perfeito', () => expect(calculate('squareRoot', 9)).toBe(3));
+  test('raiz de zero', () => expect(calculate('squareRoot', 0)).toBe(0));
+  test('raiz decimal', () => expect(calculate('squareRoot', 0.25)).toBe(0.5));
+  test('raiz irracional', () => expect(calculate('squareRoot', 2)).toBeCloseTo(Math.SQRT2));
+  test.each(['sqrt', '√'])('alias %s', (operation) => {
+    expect(calculate(operation, 9)).toBe(3);
+  });
+  test('número negativo lança erro', () => {
+    expect(() => calculate('squareRoot', -1)).toThrow('número negativo');
+  });
+});
+
+describe('CLI', () => {
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '../calculator.js'), ...args], { encoding: 'utf8' });
+
+  test.each([
+    ['modulo', '10', '3', '1'],
+    ['exponentiation', '2', '3', '8'],
+    ['squareRoot', '9', '3'],
+    ['sqrt', '9', '3'],
+    ['√', '9', '3'],
+  ])('executa %s', (...args) => {
+    const expected = args.pop();
+    const result = run(...args);
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe(expected);
+    expect(result.stderr).toBe('');
+  });
+
+  test.each([
+    ['modulo', '5', '0'],
+    ['exponentiation', '0', '-1'],
+    ['sqrt', '-1'],
+    ['sqrt', 'abc'],
+    ['sqrt', ''],
+    ['sqrt', 'Infinity'],
+  ])('reporta erro para %s %s %s', (...args) => {
+    const result = run(...args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Erro:');
+    expect(result.stdout).toBe('');
+  });
+
+  test.each([[], ['sqrt'], ['sqrt', '9', '2'], ['modulo', '10'], ['exponentiation', '2']])('valida quantidade de argumentos: %j', (...args) => {
+    const result = run(...args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Uso:');
+  });
+});
+
 describe('entradas inválidas', () => {
+  test.each(['modulo', 'exponentiation', 'squareRoot'])('valida primeiro operando de %s', (operation) => {
+    for (const value of [NaN, Infinity, -Infinity, '9', undefined]) {
+      expect(() => calculate(operation, value, 2)).toThrow('números válidos');
+    }
+  });
+  test.each(['modulo', 'exponentiation'])('valida segundo operando de %s', (operation) => {
+    for (const value of [NaN, Infinity, -Infinity, '2', undefined]) {
+      expect(() => calculate(operation, 9, value)).toThrow('números válidos');
+    }
+  });
   test('operação desconhecida', () => {
     expect(() => calculate('power', 2, 3)).toThrow('Operação inválida');
   });
