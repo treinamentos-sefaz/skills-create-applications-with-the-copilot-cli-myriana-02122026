@@ -1,4 +1,6 @@
 const { calculate } = require('../calculator');
+const { spawnSync } = require('child_process');
+const path = require('path');
 
 describe('addition', () => {
   test('2 + 3 = 5', () => expect(calculate('addition', 2, 3)).toBe(5));
@@ -40,9 +42,61 @@ describe('division', () => {
   });
 });
 
+describe('modulo', () => {
+  test('resto da divisão e símbolo %', () => {
+    expect(calculate('modulo', 7, 3)).toBe(1);
+    expect(calculate('%', -7, 3)).toBe(-1);
+  });
+  test('divisor zero lança erro', () => {
+    expect(() => calculate('modulo', 0, 0)).toThrow('Módulo por zero');
+  });
+});
+
+describe('power', () => {
+  test('potência com expoentes positivo, zero e negativo', () => {
+    expect(calculate('power', 2, 3)).toBe(8);
+    expect(calculate('power', 2, 0)).toBe(1);
+    expect(calculate('power', 2, -2)).toBe(0.25);
+  });
+  test('resultado não real ou infinito lança erro', () => {
+    expect(() => calculate('power', -1, 0.5)).toThrow('Potência');
+    expect(() => calculate('power', 0, -1)).toThrow('Potência');
+    expect(() => calculate('power', 1e308, 2)).toThrow('Potência');
+  });
+});
+
+describe('squareRoot', () => {
+  test('raiz de número positivo e zero', () => {
+    expect(calculate('squareRoot', 9)).toBe(3);
+    expect(calculate('squareRoot', 0)).toBe(0);
+    expect(calculate('squareRoot', 2)).toBeCloseTo(Math.SQRT2);
+  });
+  test('número negativo ou inválido lança erro', () => {
+    expect(() => calculate('squareRoot', -1)).toThrow('Raiz quadrada');
+    expect(() => calculate('squareRoot', NaN)).toThrow('números válidos');
+  });
+});
+
+describe('CLI', () => {
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '../calculator.js'), ...args], { encoding: 'utf8' });
+
+  test('executa as novas operações', () => {
+    expect(run('modulo', '7', '3').stdout.trim()).toBe('1');
+    expect(run('power', '2', '3').stdout.trim()).toBe('8');
+    expect(run('squareRoot', '9').stdout.trim()).toBe('3');
+  });
+  test('reporta erros e argumentos incorretos', () => {
+    expect(run('squareRoot', '-1').stderr).toContain('Raiz quadrada');
+    expect(run('modulo', '7', '0').status).toBe(1);
+    expect(run('squareRoot', '9', '2').status).toBe(1);
+    expect(run('squareRoot').status).toBe(1);
+    expect(run('power', '2').status).toBe(1);
+  });
+});
+
 describe('entradas inválidas', () => {
   test('operação desconhecida', () => {
-    expect(() => calculate('power', 2, 3)).toThrow('Operação inválida');
+    expect(() => calculate('unknown', 2, 3)).toThrow('Operação inválida');
   });
   test('operando NaN', () => {
     expect(() => calculate('addition', NaN, 3)).toThrow('números válidos');
