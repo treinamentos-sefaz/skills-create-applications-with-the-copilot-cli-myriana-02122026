@@ -1,4 +1,6 @@
 const { calculate } = require('../calculator');
+const { spawnSync } = require('child_process');
+const path = require('path');
 
 describe('addition', () => {
   test('2 + 3 = 5', () => expect(calculate('addition', 2, 3)).toBe(5));
@@ -40,14 +42,71 @@ describe('division', () => {
   });
 });
 
+describe('modulo', () => {
+  test('resto com números positivos e negativos', () => {
+    expect(calculate('modulo', 7, 3)).toBe(1);
+    expect(calculate('modulo', -7, 3)).toBe(-1);
+    expect(calculate('%', 6, 3)).toBe(0);
+  });
+  test('divisor zero lança erro', () => {
+    expect(() => calculate('modulo', 5, 0)).toThrow('Divisão por zero');
+  });
+});
+
+describe('power', () => {
+  test('potências e símbolo ^', () => {
+    expect(calculate('power', 2, 3)).toBe(8);
+    expect(calculate('^', 4, -1)).toBe(0.25);
+    expect(calculate('power', 3, 0)).toBe(1);
+  });
+  test('resultados não reais ou não finitos lançam erro', () => {
+    expect(() => calculate('power', -1, 0.5)).toThrow('potenciação');
+    expect(() => calculate('power', 0, -1)).toThrow('potenciação');
+    expect(() => calculate('power', 1e308, 2)).toThrow('potenciação');
+  });
+});
+
+describe('squareRoot', () => {
+  test('raiz quadrada com um operando', () => {
+    expect(calculate('squareRoot', 9)).toBe(3);
+    expect(calculate('squareRoot', 0)).toBe(0);
+    expect(calculate('squareRoot', 0.25)).toBe(0.5);
+  });
+  test('número negativo lança erro', () => {
+    expect(() => calculate('squareRoot', -1)).toThrow('número negativo');
+  });
+});
+
 describe('entradas inválidas', () => {
   test('operação desconhecida', () => {
-    expect(() => calculate('power', 2, 3)).toThrow('Operação inválida');
+    expect(() => calculate('unknown', 2, 3)).toThrow('Operação inválida');
   });
   test('operando NaN', () => {
     expect(() => calculate('addition', NaN, 3)).toThrow('números válidos');
   });
   test('operando Infinity', () => {
     expect(() => calculate('addition', Infinity, 3)).toThrow('números válidos');
+  });
+  test('operandos inválidos nas novas operações', () => {
+    expect(() => calculate('modulo', 1, NaN)).toThrow('números válidos');
+    expect(() => calculate('power', 2)).toThrow('números válidos');
+    expect(() => calculate('squareRoot', Infinity)).toThrow('números válidos');
+  });
+});
+
+describe('CLI', () => {
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '../calculator.js'), ...args], { encoding: 'utf8' });
+
+  test('executa as novas operações', () => {
+    expect(run('modulo', '7', '3').stdout.trim()).toBe('1');
+    expect(run('power', '2', '3').stdout.trim()).toBe('8');
+    expect(run('squareRoot', '9').stdout.trim()).toBe('3');
+  });
+  test('informa erros e rejeita quantidade incorreta de operandos', () => {
+    const negative = run('squareRoot', '-1');
+    expect(negative.status).toBe(1);
+    expect(negative.stderr).toContain('número negativo');
+    expect(run('squareRoot', '9', '2').status).toBe(1);
+    expect(run('power', '2').status).toBe(1);
   });
 });
